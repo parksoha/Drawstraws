@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>사다리타기</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+    }
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      margin: 0;
+      padding: 24px;
+      line-height: 1.4;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+    .wrap {
+      max-width: 900px;
+      margin: 0 auto;
+      width: 100%;
+      text-align: center;
+      position: relative;
+      min-height: 760px;
+    }
+    h1 {
+      margin-bottom: 16px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+    .start-screen {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+    }
+    .screen {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      box-sizing: border-box;
+      padding-bottom: 20px;
+      transition: opacity 260ms ease;
+    }
+    .screen.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .screen.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    input[type="number"] {
+      width: 110px;
+      padding: 8px;
+      font-size: 14px;
+    }
+    button {
+      padding: 8px 12px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    canvas {
+      border: 1px solid #999;
+      border-radius: 8px;
+      width: 900px;
+      max-width: none;
+      height: auto;
+      background: #fff;
+      display: block;
+      margin: 0 auto;
+    }
+    .canvas-wrap {
+      width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 2px;
+    }
+    .result {
+      margin-top: 12px;
+      padding: 10px;
+      border: 1px solid #999;
+      border-radius: 8px;
+      white-space: pre-line;
+      background: rgba(200, 200, 200, 0.1);
+      text-align: left;
+    }
+    .hint {
+      color: #666;
+      font-size: 13px;
+      margin-top: 6px;
+      text-align: center;
+    }
+    .people-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin: 10px 0 6px;
+    }
+    .people-buttons button:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    .restart-wrap {
+      margin-top: 10px;
+      text-align: center;
+    }
+    @media (max-width: 768px) {
+      body {
+        padding: 12px;
+      }
+      .wrap {
+        min-height: auto;
+      }
+      .screen {
+        position: static;
+        inset: auto;
+        transition: none;
+        padding-bottom: 12px;
+      }
+      .screen.is-hidden {
+        display: none;
+      }
+      .screen.is-visible {
+        display: block;
+      }
+      h1 {
+        font-size: 28px;
+        margin-bottom: 12px;
+      }
+      .controls {
+        flex-direction: column;
+        gap: 10px;
+      }
+      .controls label {
+        font-size: 15px;
+      }
+      input[type="number"] {
+        width: 160px;
+        font-size: 16px;
+      }
+      button {
+        min-height: 40px;
+        font-size: 14px;
+      }
+      .people-buttons {
+        gap: 6px;
+      }
+      .people-buttons button {
+        flex: 1 1 calc(33.333% - 6px);
+        min-width: 90px;
+      }
+      canvas {
+        width: 780px;
+      }
+      .hint {
+        font-size: 12px;
+      }
+      .result {
+        font-size: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="startScreen" class="screen start-screen is-visible">
+      <h1>사다리타기</h1>
+      <div class="controls">
+        <label for="peopleCount">사람 수:</label>
+        <input id="peopleCount" type="number" min="2" max="30" value="6" />
+        <button id="generateBtn">사다리 생성</button>
+      </div>
+    </div>
+    <div id="gameScreen" class="screen game-screen is-hidden">
+      <h1>사다리타기</h1>
+      <div id="peopleButtons" class="people-buttons"></div>
+      <div class="canvas-wrap">
+        <canvas id="ladderCanvas" width="900" height="540"></canvas>
+      </div>
+      <div class="hint">결과는 숨겨져 있습니다. 위 사람 버튼을 하나씩 눌러 확인하세요.</div>
+      <div class="result" id="resultBox">아직 공개된 결과가 없습니다.</div>
+      <div class="restart-wrap">
+        <button id="restartBtn" type="button">사다리 다시 생성하기</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const startScreen = document.getElementById("startScreen");
+    const gameScreen = document.getElementById("gameScreen");
+    const peopleInput = document.getElementById("peopleCount");
+    const generateBtn = document.getElementById("generateBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const peopleButtons = document.getElementById("peopleButtons");
+    const canvas = document.getElementById("ladderCanvas");
+    const resultBox = document.getElementById("resultBox");
+    const ctx = canvas.getContext("2d");
+    let game = null;
+    let isAnimating = false;
+    const fruitPool = [
+      "사과", "바나나", "포도", "딸기", "복숭아", "수박", "멜론", "체리",
+      "오렌지", "레몬", "망고", "파인애플", "키위", "블루베리", "자두", "배",
+      "감", "라임", "자몽", "살구", "무화과", "코코넛", "석류", "유자",
+      "귤", "두리안", "아보카도", "크랜베리", "라즈베리", "구아바"
+    ];
+
+    function shuffle(arr) {
+      const copied = [...arr];
+      for (let i = copied.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copied[i], copied[j]] = [copied[j], copied[i]];
+      }
+      return copied;
+    }
+
+    function buildLadder(peopleCount, rows) {
+      const links = [];
+      for (let r = 0; r < rows; r += 1) {
+        const row = Array(peopleCount - 1).fill(false);
+        let c = 0;
+        while (c < peopleCount - 1) {
+          const canPlace = !row[c - 1];
+          if (canPlace && Math.random() < 0.45) {
+            row[c] = true;
+            c += 2;
+          } else {
+            c += 1;
+          }
+        }
+        links.push(row);
+      }
+
+      // 모든 인접 열 사이(gap)에 최소 1개 이상 가로줄이 있도록 보정한다.
+      // 이렇게 하면 "사다리가 거의 안 만들어진 것처럼 보이는" 케이스를 방지할 수 있다.
+      const gapCount = peopleCount - 1;
+      for (let gap = 0; gap < gapCount; gap += 1) {
+        const hasGapLink = links.some((row) => row[gap]);
+        if (hasGapLink) continue;
+
+        let placed = false;
+        for (let tryCount = 0; tryCount < rows * 2; tryCount += 1) {
+          const rowIndex = Math.floor(Math.random() * rows);
+          const row = links[rowIndex];
+          const leftBlocked = gap > 0 && row[gap - 1];
+          const rightBlocked = gap < gapCount - 1 && row[gap + 1];
+          if (!row[gap] && !leftBlocked && !rightBlocked) {
+            row[gap] = true;
+            placed = true;
+            break;
+          }
+        }
+
+        if (!placed) {
+          const extraRow = Array(gapCount).fill(false);
+          extraRow[gap] = true;
+          links.push(extraRow);
+        }
+      }
+      return links;
+    }
+
+    function buildPlayerNames(peopleCount) {
+      const base = shuffle(fruitPool).slice(0, Math.min(peopleCount, fruitPool.length));
+      const names = [...base];
+      for (let i = names.length; i < peopleCount; i += 1) {
+        names.push(`과일${i + 1}`);
+      }
+      return names;
+    }
+
+    function getLayout(peopleCount, rows) {
+      const width = canvas.width;
+      const height = canvas.height;
+      const topPad = 36;
+      const bottomPad = 120;
+      const sidePad = 50;
+      const ladderHeight = height - topPad - bottomPad;
+      const rowGap = ladderHeight / rows;
+      const colGap = (width - sidePad * 2) / (peopleCount - 1);
+      return {
+        width,
+        height,
+        topPad,
+        bottomPad,
+        sidePad,
+        ladderHeight,
+        rowGap,
+        colGap
+      };
+    }
+
+    function drawLadder(
+      peopleCount,
+      links,
+      bottomLabels,
+      revealedBottomIndexes,
+      overlayPath = null
+    ) {
+      const rows = links.length;
+      const layout = getLayout(peopleCount, rows);
+      const {
+        width,
+        height,
+        topPad,
+        ladderHeight,
+        sidePad,
+        rowGap,
+        colGap
+      } = layout;
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#333";
+      ctx.fillStyle = "#111";
+      ctx.font = "14px sans-serif";
+      ctx.textAlign = "center";
+
+      for (let c = 0; c < peopleCount; c += 1) {
+        const x = sidePad + c * colGap;
+        ctx.beginPath();
+        ctx.moveTo(x, topPad);
+        ctx.lineTo(x, topPad + ladderHeight);
+        ctx.stroke();
+
+        ctx.fillText(game.playerNames[c], x, topPad - 16);
+        const label = revealedBottomIndexes.has(c) ? bottomLabels[c] : "?";
+        ctx.fillText(label, x, topPad + ladderHeight + 26);
+      }
+
+      for (let r = 0; r < rows; r += 1) {
+        const y = topPad + r * rowGap + rowGap / 2;
+        for (let c = 0; c < peopleCount - 1; c += 1) {
+          if (!links[r][c]) continue;
+          const x1 = sidePad + c * colGap;
+          const x2 = sidePad + (c + 1) * colGap;
+          ctx.beginPath();
+          ctx.moveTo(x1, y);
+          ctx.lineTo(x2, y);
+          ctx.stroke();
+        }
+      }
+
+      if (overlayPath && overlayPath.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = "#e53935";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(overlayPath[0].x, overlayPath[0].y);
+        for (let i = 1; i < overlayPath.length; i += 1) {
+          ctx.lineTo(overlayPath[i].x, overlayPath[i].y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function getTracePathPoints(startIndex, links) {
+      const rows = links.length;
+      const layout = getLayout(game.peopleCount, rows);
+      const { topPad, sidePad, rowGap, colGap, ladderHeight } = layout;
+      const points = [];
+
+      let col = startIndex;
+      points.push({ x: sidePad + col * colGap, y: topPad });
+      for (let r = 0; r < rows; r += 1) {
+        const y = topPad + r * rowGap + rowGap / 2;
+        points.push({ x: sidePad + col * colGap, y });
+        if (col < links[r].length && links[r][col]) {
+          col += 1;
+          points.push({ x: sidePad + col * colGap, y });
+        } else if (col > 0 && links[r][col - 1]) {
+          col -= 1;
+          points.push({ x: sidePad + col * colGap, y });
+        }
+      }
+      points.push({ x: sidePad + col * colGap, y: topPad + ladderHeight });
+      return { points, endCol: col };
+    }
+
+    function buildAnimatedPolyline(points, progress) {
+      if (points.length === 0) return [];
+
+      const distances = [0];
+      let total = 0;
+      for (let i = 1; i < points.length; i += 1) {
+        const dx = points[i].x - points[i - 1].x;
+        const dy = points[i].y - points[i - 1].y;
+        total += Math.hypot(dx, dy);
+        distances.push(total);
+      }
+      const target = total * progress;
+      const path = [points[0]];
+
+      for (let i = 1; i < points.length; i += 1) {
+        const prevDist = distances[i - 1];
+        const currDist = distances[i];
+
+        if (target >= currDist) {
+          path.push(points[i]);
+          continue;
+        }
+
+        const segment = currDist - prevDist;
+        const remain = target - prevDist;
+        const t = segment === 0 ? 0 : remain / segment;
+        const x = points[i - 1].x + (points[i].x - points[i - 1].x) * t;
+        const y = points[i - 1].y + (points[i].y - points[i - 1].y) * t;
+        path.push({ x, y });
+        break;
+      }
+      return path;
+    }
+
+    function renderPeopleButtons() {
+      peopleButtons.innerHTML = "";
+      for (let i = 0; i < game.peopleCount; i += 1) {
+        const btn = document.createElement("button");
+        btn.textContent = game.playerNames[i];
+        btn.disabled = game.revealedStarts.has(i);
+        btn.addEventListener("click", () => revealForPerson(i));
+        peopleButtons.appendChild(btn);
+      }
+    }
+
+    function renderResultBox() {
+      if (game.revealLog.length === 0) {
+        resultBox.textContent = "아직 공개된 결과가 없습니다.";
+        return;
+      }
+      const lines = ["공개된 결과", "-".repeat(20), ...game.revealLog];
+      resultBox.textContent = lines.join("\n");
+    }
+
+    function redraw(overlayPath = null) {
+      drawLadder(
+        game.peopleCount,
+        game.links,
+        game.bottomLabels,
+        game.revealedBottomIndexes,
+        overlayPath
+      );
+    }
+
+    function revealForPerson(startIndex) {
+      if (isAnimating || game.revealedStarts.has(startIndex)) return;
+
+      isAnimating = true;
+      const buttons = peopleButtons.querySelectorAll("button");
+      buttons.forEach((b) => {
+        b.disabled = true;
+      });
+
+      const { points, endCol } = getTracePathPoints(startIndex, game.links);
+      const duration = 1300;
+      const startedAt = performance.now();
+
+      function tick(now) {
+        const progress = Math.min(1, (now - startedAt) / duration);
+        const animatedPath = buildAnimatedPolyline(points, progress);
+        redraw(animatedPath);
+
+        if (progress < 1) {
+          requestAnimationFrame(tick);
+          return;
+        }
+
+        const label = game.bottomLabels[endCol];
+        game.revealedStarts.add(startIndex);
+        game.revealedBottomIndexes.add(endCol);
+        game.revealLog.push(`${game.playerNames[startIndex]} → ${label}`);
+
+        renderPeopleButtons();
+        renderResultBox();
+        redraw();
+        isAnimating = false;
+      }
+
+      requestAnimationFrame(tick);
+    }
+
+    function generateGame() {
+      const peopleCount = Number(peopleInput.value);
+      if (!Number.isInteger(peopleCount) || peopleCount < 2 || peopleCount > 30) {
+        resultBox.textContent = "사람 수는 2~30 사이 정수로 입력해주세요.";
+        return;
+      }
+
+      const rows = Math.max(8, peopleCount * 2);
+      const links = buildLadder(peopleCount, rows);
+
+      const bottomLabels = Array(peopleCount).fill("꽝");
+      const allIdx = Array.from({ length: peopleCount }, (_, i) => i);
+      const winnerCount = peopleCount <= 3 ? 1 : 2;
+      const winners = shuffle(allIdx).slice(0, winnerCount);
+      winners.forEach((winnerIndex, idx) => {
+        bottomLabels[winnerIndex] = `당첨${idx + 1}`;
+      });
+
+      game = {
+        peopleCount,
+        playerNames: buildPlayerNames(peopleCount),
+        links,
+        bottomLabels,
+        revealedStarts: new Set(),
+        revealedBottomIndexes: new Set(),
+        revealLog: []
+      };
+
+      renderPeopleButtons();
+      renderResultBox();
+      redraw();
+      return true;
+    }
+
+    generateBtn.addEventListener("click", () => {
+      const created = generateGame();
+      if (!created) return;
+      startScreen.classList.remove("is-visible");
+      startScreen.classList.add("is-hidden");
+      gameScreen.classList.remove("is-hidden");
+      gameScreen.classList.add("is-visible");
+    });
+
+    restartBtn.addEventListener("click", () => {
+      if (isAnimating) return;
+      game = null;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      peopleButtons.innerHTML = "";
+      resultBox.textContent = "아직 공개된 결과가 없습니다.";
+      gameScreen.classList.remove("is-visible");
+      gameScreen.classList.add("is-hidden");
+      startScreen.classList.remove("is-hidden");
+      startScreen.classList.add("is-visible");
+      peopleInput.focus();
+    });
+  </script>
+</body>
+</html>
